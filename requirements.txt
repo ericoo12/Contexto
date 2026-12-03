@@ -1,0 +1,10 @@
+numpy
+pandas
+scipy
+matplotlib
+gensim
+sentence-transformers
+wordfreq
+streamlit
+jupyter
+simplemma

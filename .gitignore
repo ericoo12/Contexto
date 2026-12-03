@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+.idea/
+*.bin
+*.bin.gz
+*.model
+gensim-data/
+data/processed/*.npy
+.vscode/
+*.pyc
