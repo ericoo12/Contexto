@@ -83,6 +83,31 @@ Speltestet körs på **en** dator, så att alla resultat hamnar i samma logg.
 
 **Logg:** `results/playtest_log.csv`, en rad per ord: villkor, modell, målord, antal gissningar, löst/ej, bästa rank, svårighet (1–5), alla gissningar. Inga namn sparas.
 
+
+### Publicera spelet online (Streamlit Community Cloud + Supabase)
+
+Ett alternativ till tunnel: spelet ligger på en fast länk och loggen sparas i Supabase.
+
+**1. Supabase (en gång)**
+- Skapa ett projekt på [supabase.com](https://supabase.com).
+- *SQL Editor → New query*: klistra in `game/supabase_table.sql` och kör.
+- *Project Settings → API*: kopiera **Project URL** och **anon public key**.
+
+**2. Streamlit Community Cloud**
+- Logga in på [share.streamlit.io](https://share.streamlit.io) med GitHub → *Create app*.
+- Repo `ericoo12/Contexto`, branch `main`, main file path `game/app.py`.
+- *Advanced settings*: Python 3.12 och under **Secrets**:
+  ```
+  [supabase]
+  url = "https://<projekt>.supabase.co"
+  key = "<anon public key>"
+  ```
+- Deploy. Molnet använder `game/requirements.txt` (bara streamlit, simplemma, requests), inte PyTorch.
+
+**3. Resultaten**: Supabase → *Table Editor → playtest_log* → *Export to CSV*. Samma kolumner som den lokala loggen.
+
+Utan secrets skriver appen till `results/playtest_log.csv` som vanligt. Lägg aldrig nycklarna i repot (`.streamlit/secrets.toml` är gitignorerad).
+
 ---
 
 ## Git-rutiner

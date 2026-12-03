@@ -10,7 +10,13 @@ Varje speltestare får en session med två block:
 Vilket set som går med vilken modell, och vilken modell som kommer först, roterar
 mellan sessioner (4 villkor). Spelaren ser bara "Omgång 1/2", aldrig modellnamnet.
 
-Varje avslutad runda loggas som en rad i results/playtest_log.csv. Inga namn sparas.
+Varje avslutad runda loggas som en rad. Inga namn sparas.
+  - Lokalt: results/playtest_log.csv
+  - Online (Streamlit Community Cloud): Supabase-tabellen playtest_log, om
+    .streamlit/secrets.toml (eller appens Secrets) innehåller:
+        [supabase]
+        url = "https://<projekt>.supabase.co"
+        key = "<anon public key>"
 """
 import csv
 import json
@@ -39,6 +45,21 @@ LOG_FIELDS = ["session_id", "condition", "timestamp", "round", "block", "word_se
 
 
 # ---------------------------------------------------------------------------
+# Loggning: Supabase om nycklar finns, annars lokal CSV
+# ---------------------------------------------------------------------------
+def supabase_conf():
+    try:
+        conf = st.secrets["supabase"]
+        return conf["url"].rstrip("/"), conf["key"]
+    except Exception:
+        return None
+
+
+def _sb_headers(key):
+    return {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+
+
+# ---------------------------------------------------------------------------
 # Data
 # ---------------------------------------------------------------------------
 @st.cache_resource
@@ -61,16 +82,36 @@ def normalize(word, lemma_map):
         return w
 
 
+def logged_sessions():
+    sb = supabase_conf()
+    if sb:
+        import requests
+        url, key = sb
+        r = requests.get(f"{url}/rest/v1/playtest_log?select=session_id", headers=_sb_headers(key), timeout=10)
+        r.raise_for_status()
+        return {row["session_id"] for row in r.json()}
+    if not LOG.exists():
+        return set()
+    with open(LOG, newline="", encoding="utf-8") as f:
+        return {row["session_id"] for row in csv.DictReader(f)}
+
+
 def next_condition():
     """Roterar villkor efter hur många sessioner som redan finns i loggen."""
-    if not LOG.exists():
-        return 0
-    with open(LOG, newline="", encoding="utf-8") as f:
-        sessions = {row["session_id"] for row in csv.DictReader(f)}
-    return len(sessions) % len(CONDITIONS)
+    try:
+        return len(logged_sessions()) % len(CONDITIONS)
+    except Exception:
+        return random.randrange(len(CONDITIONS))
 
 
 def log_round(row):
+    sb = supabase_conf()
+    if sb:
+        import requests
+        url, key = sb
+        r = requests.post(f"{url}/rest/v1/playtest_log", headers=_sb_headers(key), json=row, timeout=10)
+        r.raise_for_status()
+        return
     LOG.parent.mkdir(exist_ok=True)
     new = not LOG.exists()
     with open(LOG, "a", newline="", encoding="utf-8") as f:
@@ -207,14 +248,19 @@ else:
             st.warning("Välj hur svårt det var först.")
         else:
             order = list(ss.guesses.keys())
-            log_round({
+            row = {
                 "session_id": ss.session_id, "condition": ss.condition,
                 "timestamp": datetime.now().isoformat(timespec="seconds"),
                 "round": ss.round_idx + 1, "block": r["block"], "word_set": r["word_set"],
                 "model": r["model"], "target": r["target"], "n_guesses": len(order),
-                "solved": int(ss.solved), "best_rank": min(ss.guesses.values()) if order else "",
+                "solved": int(ss.solved), "best_rank": min(ss.guesses.values()) if order else None,
                 "difficulty": diff, "guesses": ";".join(order),
-            })
+            }
+            try:
+                log_round(row)
+            except Exception as e:
+                st.error(f"Kunde inte spara resultatet ({e}). Försök igen om en stund.")
+                st.stop()
             ss.round_idx += 1
             ss.guesses, ss.last, ss.finished_round, ss.solved, ss.message = {}, None, False, False, None
             st.rerun()

@@ -9,3 +9,4 @@ gensim-data/
 data/processed/*.npy
 .vscode/
 *.pyc
+.streamlit/secrets.toml
